@@ -1,0 +1,440 @@
+{% extends "base.html" %}
+
+{% block title %}Tạo Chữ ký - Hệ thống Chữ ký số{% endblock %}
+
+{% block content %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+<script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';</script>
+
+<style>
+    /* CSS CHO KHUNG CHỮ KÝ */
+    .signature-marker {
+        position: absolute;
+        width: 200px; height: 80px;
+        border: 2px dashed #0d6efd;
+        background-color: rgba(13, 110, 253, 0.15);
+        display: none;
+        cursor: move; /* Con trỏ di chuyển */
+        z-index: 100;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        user-select: none; /* Chặn bôi đen văn bản khi kéo */
+    }
+    
+    /* Khi chạm biên sẽ hiện viền đỏ cảnh báo nhẹ */
+    .signature-marker.limit-hit {
+        border-color: #dc3545;
+        background-color: rgba(220, 53, 69, 0.1);
+    }
+
+    /* Nút kéo góc dưới phải */
+    .resize-handle {
+        width: 18px; height: 18px;
+        background: #0d6efd;
+        position: absolute;
+        right: -6px; bottom: -6px;
+        cursor: se-resize;
+        border-radius: 50%;
+        border: 2px solid #fff;
+        z-index: 101;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    .signature-marker::after {
+        content: "Giữ chuột để di chuyển"; 
+        position: absolute; top: 50%; left: 50%;
+        transform: translate(-50%, -50%); 
+        font-size: 10px; color: #0d6efd; font-weight: bold; 
+        white-space: nowrap; pointer-events: none;
+    }
+    
+    /* Tab Colors */
+    .nav-tabs .nav-link { color: #555; background-color: #f8f9fa; border: 1px solid #dee2e6; border-bottom: none; }
+    .nav-tabs .nav-link.active { color: #000; background-color: #fff; font-weight: bold; border-color: #dee2e6 #dee2e6 #fff; }
+</style>
+
+<div class="card shadow-sm">
+    <div class="card-header bg-white pb-0">
+        <ul class="nav nav-tabs border-bottom-0" role="tablist">
+            <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#single"><i class="fas fa-file"></i> Ký Đơn</a></li>
+            <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#batch"><i class="fas fa-layer-group"></i> Ký Hàng Loạt</a></li>
+        </ul>
+    </div>
+    
+    <div class="card-body">
+        <div class="tab-content">
+            
+            <div class="tab-pane fade show active" id="single">
+                <div class="card-header bg-primary text-white mb-3 rounded fw-bold">
+                    <i class="fas fa-file-signature"></i> Ký Một File PDF
+                </div>
+
+                <form method="POST" action="{{ url_for('sign_single') }}" enctype="multipart/form-data">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-danger"><i class="fas fa-file-pdf"></i> Chọn File PDF *</label>
+                            <input type="file" class="form-control" id="pdf-upload-single" name="pdf_file" accept="application/pdf" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-warning"><i class="fas fa-key"></i> Chọn Khóa để Ký *</label>
+                            <select class="form-select" name="key_id" required>
+                                <option value="" selected disabled>-- Vui lòng chọn khóa --</option>
+                                {% for key in keys %}
+                                    <option value="{{ key.key_id }}">{{ key.key_name }} ({{ key.owner_name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="card border-info mb-3">
+                        <div class="card-header bg-info text-white d-flex justify-content-between align-items-center py-2">
+                            <span class="fw-bold"><i class="fas fa-arrows-alt"></i> Kéo thả & Chỉnh kích thước</span>
+                            <div class="d-flex align-items-center">
+                                <button type="button" class="btn btn-sm btn-light py-0 px-2 fw-bold" id="prev-single">< Trước</button>
+                                <div class="input-group input-group-sm mx-2" style="width: 110px;">
+                                    <span class="input-group-text">Trang</span>
+                                    <input type="number" class="form-control text-center p-0" id="input-page-single" value="1" min="1">
+                                </div>
+                                <span class="text-white me-2 fw-bold" id="total-pages-single">/ 0</span>
+                                <button type="button" class="btn btn-sm btn-light py-0 px-2 fw-bold" id="next-single">Sau ></button>
+                            </div>
+                        </div>
+                        
+                        <div class="card-body text-center p-2 bg-light">
+                            <div id="canvas-container-single" style="position: relative; display: inline-block; border: 1px solid #ccc; max-width: 100%; overflow: auto; max-height: 500px; user-select: none;">
+                                <canvas id="pdf-canvas-single" style="display: block;"></canvas>
+                                <div id="marker-single" class="signature-marker">
+                                    <div class="resize-handle" id="resize-handle-single"></div>
+                                </div>
+                            </div>
+                            <p class="text-muted fst-italic mt-2" id="status-single">Vui lòng tải file lên để bắt đầu.</p>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="x-single" name="x" value="50">
+                    <input type="hidden" id="y-single" name="y" value="50">
+                    <input type="hidden" id="w-single" name="w" value="200">
+                    <input type="hidden" id="h-single" name="h" value="80">
+                    <input type="hidden" id="page-single" name="page" value="1">
+                    
+                    <div class="text-center">
+                        <button type="submit" class="btn btn-success btn-lg px-5"><i class="fas fa-check"></i> Ký File Ngay</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="tab-pane fade" id="batch">
+                <div class="card-header bg-success text-white mb-3 rounded fw-bold">
+                    <i class="fas fa-layer-group"></i> Ký Nhiều File
+                </div>
+
+                <form method="POST" action="{{ url_for('sign_batch') }}" enctype="multipart/form-data">
+                    <input type="hidden" name="file_configs" id="file-configs-input">
+
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-danger">Chọn Nhiều File *</label>
+                            <input type="file" class="form-control" id="batch-input" name="pdf_files" accept="application/pdf" multiple required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-warning">Chọn Khóa *</label>
+                            <select class="form-select" name="key_id" required>
+                                <option value="" selected disabled>-- Vui lòng chọn khóa --</option>
+                                {% for key in keys %}
+                                    <option value="{{ key.key_id }}">{{ key.key_name }} ({{ key.owner_name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row" id="workspace-batch" style="display: none;">
+                        <div class="col-md-4">
+                            <ul class="list-group list-group-flush small border" id="file-list-batch" style="max-height: 400px; overflow-y: auto;"></ul>
+                        </div>
+                        <div class="col-md-8">
+                            <div class="card border-info">
+                                <div class="card-header bg-info text-white d-flex justify-content-between align-items-center py-2">
+                                    <small id="filename-batch" class="text-truncate fw-bold" style="max-width: 200px;">File...</small>
+                                    <div class="d-flex align-items-center">
+                                        <button type="button" class="btn btn-sm btn-light py-0 px-2" id="prev-batch"><</button>
+                                        <input type="number" class="form-control form-control-sm d-inline-block text-center p-0 mx-1" style="width: 50px;" id="input-page-batch" value="1" min="1">
+                                        <span class="small text-white me-1" id="total-pages-batch">/0</span>
+                                        <button type="button" class="btn btn-sm btn-light py-0 px-2" id="next-batch">></button>
+                                    </div>
+                                </div>
+                                <div class="card-body text-center p-1 bg-light">
+                                    <div id="canvas-container-batch" style="position: relative; display: inline-block; max-width: 100%; overflow: auto; max-height: 400px; user-select: none;">
+                                        <canvas id="pdf-canvas-batch" style="display: block;"></canvas>
+                                        <div id="marker-batch" class="signature-marker">
+                                            <div class="resize-handle" id="resize-handle-batch"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-center mt-3">
+                        <button type="submit" class="btn btn-success btn-lg w-50" id="btn-submit-batch" disabled>Ký Tất Cả</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const setupPdfViewer = (type) => {
+        // State lưu trữ vị trí và kích thước
+        const state = { pdfDoc: null, pageNum: 1, scale: 1.0, 
+                        cWidth: 0, cHeight: 0, // Kích thước Canvas
+                        mLeft: 0, mTop: 0, mW: 200, mH: 80 }; // Thông số Marker (DOM pixels)
+        
+        const els = {
+            input: document.getElementById(type === 'single' ? 'pdf-upload-single' : 'batch-input'),
+            canvas: document.getElementById(`pdf-canvas-${type}`),
+            container: document.getElementById(`canvas-container-${type}`),
+            marker: document.getElementById(`marker-${type}`),
+            handle: document.getElementById(`resize-handle-${type}`),
+            pageInput: document.getElementById(`input-page-${type}`),
+            totalPage: document.getElementById(`total-pages-${type}`),
+            prev: document.getElementById(`prev-${type}`),
+            next: document.getElementById(`next-${type}`),
+            xInput: document.getElementById('x-single'),
+            yInput: document.getElementById('y-single'),
+            wInput: document.getElementById('w-single'),
+            hInput: document.getElementById('h-single'),
+            pageHidden: document.getElementById('page-single'),
+            status: document.getElementById(`status-${type}`)
+        };
+
+        // Hàm cập nhật giao diện Marker
+        const updateMarkerUI = () => {
+            els.marker.style.left = state.mLeft + 'px';
+            els.marker.style.top = state.mTop + 'px';
+            els.marker.style.width = state.mW + 'px';
+            els.marker.style.height = state.mH + 'px';
+            els.marker.style.display = 'block';
+            
+            // Xóa cảnh báo nếu không chạm biên
+            if (state.mLeft > 0 && state.mTop > 0 && 
+                (state.mLeft + state.mW) < state.cWidth && 
+                (state.mTop + state.mH) < state.cHeight) {
+                els.marker.classList.remove('limit-hit');
+            } else {
+                els.marker.classList.add('limit-hit'); // Hiện viền đỏ nếu chạm
+            }
+        };
+
+        // Hàm lưu dữ liệu tọa độ chuẩn PDF (gửi về server)
+        const saveData = () => {
+            // Server cần tọa độ TÂM (Center X, Y) theo hệ tọa độ PDF (Gốc dưới-trái)
+            // 1. Chuyển DOM Left/Top thành Center DOM
+            const domCenterX = state.mLeft + (state.mW / 2);
+            const domCenterY = state.mTop + (state.mH / 2);
+
+            // 2. Chuyển sang tọa độ PDF (Chia scale, đảo ngược trục Y)
+            const pdfX = Math.round(domCenterX / state.scale);
+            const pdfY = Math.round((state.cHeight - domCenterY) / state.scale); // Đảo Y
+            const pdfW = Math.round(state.mW / state.scale);
+            const pdfH = Math.round(state.mH / state.scale);
+
+            if (type === 'single') {
+                els.xInput.value = pdfX;
+                els.yInput.value = pdfY;
+                els.wInput.value = pdfW;
+                els.hInput.value = pdfH;
+                if(els.status) els.status.textContent = `Vị trí (Tâm): X=${pdfX}, Y=${pdfY} | Kích thước: ${pdfW}x${pdfH}`;
+                if(els.status) els.status.className = "text-success fw-bold mt-2";
+            } else if (currentBatchIndex >= 0) {
+                batchConfigs[currentBatchIndex] = { x: pdfX, y: pdfY, w: pdfW, h: pdfH, page: state.pageNum };
+                renderBatchList();
+            }
+        };
+
+        const renderPage = (num) => {
+            state.pdfDoc.getPage(num).then(page => {
+                const viewportRaw = page.getViewport({ scale: 1.0 });
+                state.scale = 750 / viewportRaw.width; // Scale hiển thị
+                if(type === 'batch') state.scale = 500 / viewportRaw.width;
+
+                const viewport = page.getViewport({ scale: state.scale });
+                state.cWidth = viewport.width;
+                state.cHeight = viewport.height;
+                
+                els.canvas.height = viewport.height;
+                els.canvas.width = viewport.width;
+                
+                page.render({ canvasContext: els.canvas.getContext('2d'), viewport: viewport });
+                
+                els.pageInput.value = num;
+                if(type==='single') els.pageHidden.value = num;
+
+                // Logic Batch: Load lại vị trí cũ nếu có
+                if (type === 'batch' && batchConfigs[currentBatchIndex] && batchConfigs[currentBatchIndex].page === num) {
+                    const cfg = batchConfigs[currentBatchIndex];
+                    // Chuyển ngược PDF -> DOM để hiển thị
+                    state.mW = cfg.w * state.scale;
+                    state.mH = cfg.h * state.scale;
+                    // PDF Center X -> DOM Left: (X * scale) - W/2
+                    state.mLeft = (cfg.x * state.scale) - (state.mW / 2);
+                    // PDF Center Y -> DOM Top: CanvasH - (Y * scale) - H/2
+                    state.mTop = state.cHeight - (cfg.y * state.scale) - (state.mH / 2);
+                    updateMarkerUI();
+                } else if (type === 'batch') {
+                    els.marker.style.display = 'none';
+                }
+            });
+        };
+
+        els.canvas.addEventListener('mousedown', (e) => {
+
+            if (e.target !== els.canvas) return; 
+
+            const rect = els.canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            const clickY = e.clientY - rect.top;
+
+            state.mLeft = clickX - (state.mW / 2);
+            state.mTop = clickY - (state.mH / 2);
+
+            if (state.mLeft < 0) state.mLeft = 0;
+            if (state.mTop < 0) state.mTop = 0;
+            if (state.mLeft + state.mW > state.cWidth) state.mLeft = state.cWidth - state.mW;
+            if (state.mTop + state.mH > state.cHeight) state.mTop = state.cHeight - state.mH;
+
+            updateMarkerUI();
+            saveData();
+        });
+
+        let isDragging = false;
+        let isResizing = false;
+        let startX, startY;
+        let initialLeft, initialTop, initialW, initialH;
+
+        els.marker.addEventListener('mousedown', (e) => {
+            if (e.target === els.handle) return; 
+            e.preventDefault(); 
+            isDragging = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            initialLeft = state.mLeft;
+            initialTop = state.mTop;
+        });
+
+        els.handle.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            isResizing = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            initialW = state.mW;
+            initialH = state.mH;
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging && !isResizing) return;
+
+            const deltaX = e.clientX - startX;
+            const deltaY = e.clientY - startY;
+
+            if (isDragging) {
+                let newLeft = initialLeft + deltaX;
+                let newTop = initialTop + deltaY;
+
+                if (newLeft < 0) newLeft = 0;
+                if (newTop < 0) newTop = 0;
+                if (newLeft + state.mW > state.cWidth) newLeft = state.cWidth - state.mW;
+                if (newTop + state.mH > state.cHeight) newTop = state.cHeight - state.mH;
+
+                state.mLeft = newLeft;
+                state.mTop = newTop;
+            } 
+            else if (isResizing) {
+                let newW = initialW + deltaX;
+                let newH = initialH + deltaY;
+
+                if (newW < 50) newW = 50;
+                if (newH < 30) newH = 30;
+
+                if (state.mLeft + newW > state.cWidth) newW = state.cWidth - state.mLeft;
+                if (state.mTop + newH > state.cHeight) newH = state.cHeight - state.mTop;
+
+                state.mW = newW;
+                state.mH = newH;
+            }
+
+            updateMarkerUI();
+        });
+
+        // 4. Nhả chuột (Lưu dữ liệu)
+        document.addEventListener('mouseup', () => {
+            if (isDragging || isResizing) {
+                isDragging = false;
+                isResizing = false;
+                saveData(); // Cập nhật dữ liệu vào form hidden
+            }
+        });
+
+        // --- CÁC HÀM TIỆN ÍCH KHÁC ---
+        els.pageInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') { e.preventDefault(); renderPage(parseInt(this.value)); }
+        });
+
+        const changePage = (d) => {
+            const n = state.pageNum + d;
+            if (n >= 1 && n <= state.pdfDoc.numPages) { state.pageNum = n; renderPage(n); }
+        };
+        els.prev.onclick = () => changePage(-1);
+        els.next.onclick = () => changePage(1);
+
+        if (type === 'single') {
+            els.input.addEventListener('change', (e) => {
+                if (e.target.files[0]) {
+                    const r = new FileReader();
+                    r.onload = function() {
+                        pdfjsLib.getDocument(new Uint8Array(this.result)).promise.then(pdf => {
+                            state.pdfDoc = pdf; els.totalPage.textContent = "/ " + pdf.numPages; renderPage(1);
+                        });
+                    };
+                    r.readAsArrayBuffer(e.target.files[0]);
+                }
+            });
+        }
+
+        return { loadPdf: (data) => {
+            pdfjsLib.getDocument(data).promise.then(pdf => {
+                state.pdfDoc = pdf; state.pageNum = 1; els.totalPage.textContent = "/ " + pdf.numPages; renderPage(1);
+            });
+        }};
+    };
+
+    const singleViewer = setupPdfViewer('single');
+    const batchViewer = setupPdfViewer('batch');
+
+    let batchFiles = [], batchConfigs = {}, currentBatchIndex = -1;
+    document.getElementById('batch-input').addEventListener('change', (e) => {
+        batchFiles = Array.from(e.target.files); batchConfigs = {}; currentBatchIndex = -1;
+        document.getElementById('workspace-batch').style.display = batchFiles.length ? 'flex' : 'none';
+        document.getElementById('btn-submit-batch').disabled = !batchFiles.length;
+        if (batchFiles.length) { renderBatchList(); selectBatchFile(0); }
+    });
+
+    function renderBatchList() {
+        const list = document.getElementById('file-list-batch'); list.innerHTML = '';
+        batchFiles.forEach((f, i) => {
+            const active = i === currentBatchIndex ? 'active' : '';
+            const check = batchConfigs[i] ? '<i class="fas fa-check-circle text-success"></i>' : '';
+            list.innerHTML += `<li class="list-group-item ${active} d-flex justify-content-between px-2 py-1" onclick="selectBatchFile(${i})" style="cursor:pointer">
+                <span class="text-truncate" style="max-width:80%">${i+1}. ${f.name}</span>${check}</li>`;
+        });
+        document.getElementById('file-configs-input').value = JSON.stringify(batchConfigs);
+    }
+
+    function selectBatchFile(i) {
+        currentBatchIndex = i; renderBatchList();
+        document.getElementById('filename-batch').textContent = batchFiles[i].name;
+        const r = new FileReader();
+        r.onload = function() { batchViewer.loadPdf(new Uint8Array(this.result)); };
+        r.readAsArrayBuffer(batchFiles[i]);
+    }
+</script>
+{% endblock %}

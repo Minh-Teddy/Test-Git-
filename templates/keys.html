@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Quản lý Khóa - Hệ thống Chữ ký số{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="fas fa-key text-primary"></i> Quản lý Khóa RSA</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addKeyModal">
+        <i class="fas fa-plus"></i> Thêm Khóa Mới
+    </button>
+</div>
+
+<div class="row">
+    {% if keys %}
+        {% for key in keys %}
+        <div class="col-md-4 mb-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <h5 class="card-title text-primary"><i class="fas fa-fingerprint"></i> {{ key.key_name }}</h5>
+                    <p class="card-text mt-2">
+                        <strong><i class="fas fa-user"></i> Chủ sở hữu:</strong> {{ key.owner_name }}<br>
+                        <strong><i class="fas fa-calendar"></i> Ngày tạo:</strong> {{ key.created_at[:10] }}<br>
+                        <strong><i class="fas fa-image"></i> Ảnh chữ ký:</strong>
+                        {% if key.has_signature %} <span class="badge bg-success">Có</span> {% else %} <span class="badge bg-secondary">Không</span> {% endif %}
+                    </p>
+                    {% if key.has_signature %}
+                        <div class="text-center mt-2 border p-2 bg-light rounded">
+                            <img src="{{ url_for('get_key_image', key_id=key.key_id) }}" alt="Signature" style="max-height: 60px;">
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="card-footer bg-transparent border-top-0">
+                    <div class="d-flex justify-content-between gap-2">
+                        <button class="btn btn-sm btn-warning flex-grow-1" onclick="editKey('{{ key.key_id }}', '{{ key.owner_name }}')"><i class="fas fa-edit"></i> Sửa</button>
+                        <form method="POST" action="{{ url_for('delete_key', key_id=key.key_id) }}" class="flex-grow-1" onsubmit="return confirm('Xóa khóa này?');">
+                            <button type="submit" class="btn btn-sm btn-danger w-100"><i class="fas fa-trash"></i> Xóa</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12"><div class="alert alert-info text-center">Chưa có khóa nào.</div></div>
+    {% endif %}
+</div>
+
+<div class="modal fade" id="addKeyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white"><h5 class="modal-title">Thêm Khóa Mới</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{{ url_for('create_key') }}" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <div class="mb-3"><label class="form-label">Tên Khóa *</label><input type="text" class="form-control" name="key_name" required></div>
+                    <div class="mb-3"><label class="form-label">Tên Chủ Sở Hữu *</label><input type="text" class="form-control" name="owner_name" required></div>
+                    <div class="mb-3"><label class="form-label text-danger">Ảnh Chữ Ký (PNG) *</label><input type="file" class="form-control" name="signature_image" accept="image/png" required></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-primary">Tạo Khóa</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editKeyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark"><h5 class="modal-title">Sửa Khóa</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" id="editKeyForm" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <div class="mb-3"><label class="form-label">Tên Chủ Sở Hữu</label><input type="text" class="form-control" name="owner_name" id="editOwnerName"></div>
+                    <div class="mb-3"><label class="form-label">Ảnh Chữ Ký Mới</label><input type="file" class="form-control" name="signature_image" accept="image/png"></div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-warning">Cập Nhật</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    function editKey(keyId, ownerName) {
+        document.getElementById('editKeyForm').action = `/keys/${keyId}/update`;
+        document.getElementById('editOwnerName').value = ownerName;
+        new bootstrap.Modal(document.getElementById('editKeyModal')).show();
+    }
+</script>
+{% endblock %}

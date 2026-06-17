@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Kết quả Xác minh Hàng loạt{% endblock %}
+
+{% block content %}
+<div class="text-center mb-4">
+    <h2><i class="fas fa-clipboard-list text-primary"></i> Kết Quả Xác Minh Hàng Loạt</h2>
+    <p class="text-muted">Đã kiểm tra <strong class="text-primary">{{ results|length }}</strong> file PDF</p>
+</div>
+
+<!-- Thống kê tổng quan -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card border-primary">
+            <div class="card-body text-center">
+                <i class="fas fa-file-alt fa-3x text-primary mb-2"></i>
+                <h3 class="text-primary">{{ results|length }}</h3>
+                <p class="mb-0">Tổng số file</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-success">
+            <div class="card-body text-center">
+                <i class="fas fa-check-circle fa-3x text-success mb-2"></i>
+                <h3 class="text-success">{{ results | selectattr('is_valid', 'equalto', true) | list | length }}</h3>
+                <p class="mb-0">Hợp lệ</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-danger">
+            <div class="card-body text-center">
+                <i class="fas fa-times-circle fa-3x text-danger mb-2"></i>
+                <h3 class="text-danger">{{ results | selectattr('is_valid', 'equalto', false) | list | length }}</h3>
+                <p class="mb-0">Không hợp lệ</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bảng kết quả chi tiết -->
+<div class="card shadow">
+    <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="fas fa-table"></i> Bảng Chi Tiết Kết Quả</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 60px;" class="text-center">STT</th>
+                        <th><i class="fas fa-file"></i> Tên File</th>
+                        <th style="width: 150px;" class="text-center"><i class="fas fa-shield-alt"></i> Trạng Thái</th>
+                        <th><i class="fas fa-info-circle"></i> Chi Tiết</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for result in results %}
+                    <tr>
+                        <td class="text-center">
+                            <strong>{{ loop.index }}</strong>
+                        </td>
+                        <td>
+                            <i class="fas fa-file-pdf text-danger"></i> 
+                            <strong>{{ result.filename }}</strong>
+                        </td>
+                        <td class="text-center">
+                            {% if result.is_valid %}
+                                <span class="badge-valid">
+                                    <i class="fas fa-check"></i> HỢP LỆ
+                                </span>
+                            {% else %}
+                                <span class="badge-invalid">
+                                    <i class="fas fa-times"></i> KHÔNG HỢP LỆ
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <small class="{% if result.is_valid %}text-success{% else %}text-danger{% endif %}">
+                                {{ result.message | truncate(100) }}
+                            </small>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Nút điều hướng -->
+<div class="text-center mt-4">
+    <div class="btn-group" role="group">
+        <a href="{{ url_for('verify_page') }}" class="btn btn-primary">
+            <i class="fas fa-redo"></i> Xác Minh Lại
+        </a>
+        <a href="{{ url_for('sign_page') }}" class="btn btn-secondary">
+            <i class="fas fa-pen-nib"></i> Ký File Mới
+        </a>
+        <a href="{{ url_for('manage_keys') }}" class="btn btn-info">
+            <i class="fas fa-key"></i> Quản Lý Khóa
+        </a>
+        <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-home"></i> Trang Chủ
+        </a>
+    </div>
+</div>
+
+<!-- Thông tin bổ sung -->
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card border-success h-100">
+            <div class="card-header bg-success text-white">
+                <h6 class="mb-0"><i class="fas fa-check-double"></i> Các file HỢP LỆ</h6>
+            </div>
+            <div class="card-body">
+                {% set valid_files = results | selectattr('is_valid', 'equalto', true) | list %}
+                {% if valid_files %}
+                    <ul class="list-unstyled mb-0">
+                        {% for file in valid_files %}
+                            <li><i class="fas fa-check text-success"></i> {{ file.filename }}</li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0"><i>Không có file nào hợp lệ</i></p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card border-danger h-100">
+            <div class="card-header bg-danger text-white">
+                <h6 class="mb-0"><i class="fas fa-exclamation-triangle"></i> Các file KHÔNG HỢP LỆ</h6>
+            </div>
+            <div class="card-body">
+                {% set invalid_files = results | selectattr('is_valid', 'equalto', false) | list %}
+                {% if invalid_files %}
+                    <ul class="list-unstyled mb-0">
+                        {% for file in invalid_files %}
+                            <li><i class="fas fa-times text-danger"></i> {{ file.filename }}</li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0"><i>Tất cả file đều hợp lệ!</i></p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Export / Print -->
+<div class="card mt-4 border-secondary">
+    <div class="card-body text-center">
+        <h6><i class="fas fa-download"></i> Xuất kết quả</h6>
+        <button class="btn btn-outline-primary" onclick="window.print()">
+            <i class="fas fa-print"></i> In Báo Cáo
+        </button>
+        <button class="btn btn-outline-success" onclick="exportToCSV()">
+            <i class="fas fa-file-csv"></i> Xuất CSV
+        </button>
+    </div>
+</div>
+
+<style>
+    @media print {
+        .btn, .card-footer, nav { display: none; }
+    }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function exportToCSV() {
+    let csv = 'STT,Tên File,Trạng Thái,Chi Tiết\n';
+    const rows = document.querySelectorAll('tbody tr');
+    
+    rows.forEach((row, index) => {
+        const cells = row.querySelectorAll('td');
+        const filename = cells[1].innerText.trim().replace(/\n/g, ' ');
+        const status = cells[2].innerText.trim();
+        const detail = cells[3].innerText.trim().replace(/,/g, ';');
+        csv += `${index + 1},"${filename}","${status}","${detail}"\n`;
+    });
+    
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'ket_qua_xac_minh_' + new Date().toISOString().slice(0,10) + '.csv';
+    link.click();
+}
+</script>
+{% endblock %}

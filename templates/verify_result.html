@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Kết quả Xác minh - {{ filename }}{% endblock %}
+
+{% block content %}
+<div class="text-center mb-4">
+    <h2><i class="fas fa-clipboard-check text-primary"></i> Kết Quả Xác Minh</h2>
+    <p class="text-muted">Kết quả kiểm tra chữ ký số</p>
+</div>
+
+<div class="card shadow-lg">
+    <div class="card-header {% if is_valid %}bg-success{% else %}bg-danger{% endif %} text-white text-center">
+        <h4 class="mb-0">
+            <i class="fas fa-file-pdf"></i> {{ filename }}
+        </h4>
+    </div>
+    
+    <div class="card-body text-center py-5">
+        <!-- Icon và Status -->
+        <div class="mb-4">
+            {% if is_valid %}
+                <i class="fas fa-check-circle text-success" style="font-size: 100px;"></i>
+            {% else %}
+                <i class="fas fa-times-circle text-danger" style="font-size: 100px;"></i>
+            {% endif %}
+        </div>
+        
+        <!-- Trạng thái -->
+        {% if is_valid %}
+            <h2 class="text-success mb-4">
+                <i class="fas fa-shield-alt"></i> CHỮ KÝ HỢP LỆ ✓
+            </h2>
+            <div class="alert alert-success mx-auto" style="max-width: 600px;">
+                <h5><i class="fas fa-info-circle"></i> Thông tin xác minh:</h5>
+                <div class="text-start">
+                    <pre class="mb-0">{{ message }}</pre>
+                </div>
+            </div>
+            
+            <div class="row mt-4">
+                <div class="col-md-4">
+                    <div class="card border-success">
+                        <div class="card-body">
+                            <i class="fas fa-file-check fa-2x text-success mb-2"></i>
+                            <h6>Tính toàn vẹn</h6>
+                            <small>File không bị thay đổi</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-success">
+                        <div class="card-body">
+                            <i class="fas fa-user-check fa-2x text-success mb-2"></i>
+                            <h6>Xác thực</h6>
+                            <small>Đúng người ký</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-success">
+                        <div class="card-body">
+                            <i class="fas fa-lock fa-2x text-success mb-2"></i>
+                            <h6>Bảo mật</h6>
+                            <small>Chữ ký hợp lệ</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <h2 class="text-danger mb-4">
+                <i class="fas fa-exclamation-triangle"></i> CHỮ KÝ KHÔNG HỢP LỆ ✗
+            </h2>
+            <div class="alert alert-danger mx-auto" style="max-width: 600px;">
+                <h5><i class="fas fa-exclamation-circle"></i> Chi tiết lỗi:</h5>
+                <div class="text-start">
+                    <pre class="mb-0 text-danger">{{ message }}</pre>
+                </div>
+            </div>
+            
+            <div class="card border-danger mt-4 mx-auto" style="max-width: 600px;">
+                <div class="card-body text-start">
+                    <h6><i class="fas fa-lightbulb text-warning"></i> Nguyên nhân có thể:</h6>
+                    <ul class="mb-0">
+                        <li>File PDF đã bị chỉnh sửa sau khi ký</li>
+                        <li>Sử dụng sai khóa công khai (không phải của người ký)</li>
+                        <li>Chữ ký bị hỏng hoặc không đúng định dạng</li>
+                        <li>File không chứa chữ ký số</li>
+                    </ul>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+    
+    <!-- Nút điều hướng -->
+    <div class="card-footer bg-light text-center">
+        <div class="btn-group" role="group">
+            <a href="{{ url_for('verify_page') }}" class="btn btn-primary">
+                <i class="fas fa-arrow-left"></i> Xác Minh File Khác
+            </a>
+            <a href="{{ url_for('sign_page') }}" class="btn btn-secondary">
+                <i class="fas fa-pen-nib"></i> Ký File Mới
+            </a>
+            <a href="{{ url_for('manage_keys') }}" class="btn btn-info">
+                <i class="fas fa-key"></i> Quản Lý Khóa
+            </a>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-home"></i> Trang Chủ
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Thông tin kỹ thuật -->
+<div class="card mt-4 border-secondary">
+    <div class="card-header bg-secondary text-white">
+        <h6 class="mb-0"><i class="fas fa-cogs"></i> Thông tin Kỹ thuật</h6>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <p><strong>Thuật toán mã hóa:</strong> RSA 2048-bit</p>
+                <p><strong>Hàm băm:</strong> SHA256</p>
+            </div>
+            <div class="col-md-6">
+                <p><strong>Phương pháp:</strong> Chữ ký số bất đối xứng</p>
+                <p><strong>Chuẩn:</strong> PKCS#1 v1.5 (Padding)</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    pre {
+        background: transparent;
+        border: none;
+        padding: 10px;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        font-size: 14px;
+    }
+</style>
+{% endblock %}
